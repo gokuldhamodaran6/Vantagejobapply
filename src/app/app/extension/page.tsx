@@ -74,6 +74,14 @@ export default function ExtensionPage() {
         </section>
       )}
 
+      <section className="mt-5 card flex flex-wrap items-center justify-between gap-3 p-5">
+        <div className="min-w-0">
+          <p className="font-semibold">Latest version: {LATEST_EXT}{ext?.version ? <span className="font-normal text-muted"> · you have {ext.version}</span> : null}</p>
+          <p className="mt-0.5 text-sm text-muted">One extension does both: fills job applications and runs the meeting copilot (transcript, notes, reply drafts, debrief).</p>
+        </div>
+        <a href="/vantage-extension.zip" download className="btn-primary min-h-9 text-[13px]"><Download size={15} /> Download {LATEST_EXT}</a>
+      </section>
+
       <section className="mt-5 card p-6">
         <h2 className="text-lg font-bold">Set it up — 2 minutes</h2>
         <ol className="mt-4 space-y-4">
