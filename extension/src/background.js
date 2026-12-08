@@ -613,3 +613,99 @@ chrome.tabs.onUpdated.addListener(async (tabId, info) => {
   if (yes) await markSubmitted(tabId, "detected");
 });
 chrome.tabs.onRemoved.addListener((tabId) => store.setTab(tabId, null));
+
+/* ------------------------------------------------------------------ */
+/* Meeting copilot: live transcript, notes, reply drafts and debrief. */
+/* Started from the popup on the meeting tab; always visible there.   */
+/* ------------------------------------------------------------------ */
+const meetings = new Map(); // tabId -> { queue: Promise }
+
+async function ensureOffscreen() {
+  if (await chrome.offscreen.hasDocument?.()) return;
+  await chrome.offscreen.createDocument({ url: "offscreen.html", reasons: ["USER_MEDIA"], justification: "Transcribe the meeting tab you started a transcript on." });
+}
+async function stopOffscreen() {
+  chrome.runtime.sendMessage({ target: "offscreen", type: "stop" }).catch(() => {});
+  setTimeout(() => chrome.offscreen.closeDocument?.().catch(() => {}), 800);
+}
+const toTab = (tabId, m) => chrome.tabs.sendMessage(tabId, m).catch(() => {});
+
+async function startMeeting(tabId, streamId) {
+  if (meetings.size) for (const id of meetings.keys()) if (id !== tabId) await endMeetingTab(id);
+  meetings.set(tabId, { queue: Promise.resolve() });
+  await chrome.scripting.executeScript({ target: { tabId }, files: ["meeting.js"] });
+  await ensureOffscreen();
+  await chrome.runtime.sendMessage({ target: "offscreen", type: "start", streamId, tabId }).catch(() => {});
+  chrome.action.setBadgeText({ tabId, text: "REC" });
+  chrome.action.setBadgeBackgroundColor({ tabId, color: "#e5484d" });
+}
+async function endMeetingTab(tabId) {
+  if (!meetings.has(tabId)) return;
+  meetings.delete(tabId);
+  if (!meetings.size) await stopOffscreen();
+  chrome.action.setBadgeText({ tabId, text: "" }).catch(() => {});
+  toTab(tabId, { type: "meeting_stop" });
+}
+async function writeDebrief(id) {
+  const { debriefs = [] } = await chrome.storage.local.get("debriefs");
+  const d = debriefs.find((x) => x.id === id);
+  if (!d) return;
+  const put = async (patch) => {
+    const { debriefs: all = [] } = await chrome.storage.local.get("debriefs");
+    await chrome.storage.local.set({ debriefs: all.map((x) => (x.id === id ? { ...x, ...patch } : x)) });
+  };
+  await put({ status: "working" });
+  const result = await api("/api/ext/debrief", { method: "POST", body: { lines: d.lines, minutes: d.minutes } }).catch((e) => ({ error: e.message }));
+  await put({ status: "done", result });
+}
+
+chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+  if (!msg || msg.target === "offscreen") return;
+  if (msg.type === "meeting_start") {
+    startMeeting(msg.tabId, msg.streamId).then(() => reply({ ok: true }), (e) => reply({ ok: false, error: e.message }));
+    return true;
+  }
+  if (msg.type === "meeting_audio" && meetings.has(msg.tabId)) {
+    const m = meetings.get(msg.tabId);
+    // One clip at a time, in order, so the transcript reads in the order it was said.
+    m.queue = m.queue.then(async () => {
+      const r = await api("/api/ext/listen", { method: "POST", body: { audio: msg.audio } }).catch((e) => ({ error: e.message, code: e.code }));
+      if (r?.text) toTab(msg.tabId, { type: "meeting_them", text: r.text });
+      else if (r?.code === 503) toTab(msg.tabId, { type: "meeting_note", text: "Transcription paused, retrying" });
+      if (r?.code === 429) await sleep(1300);
+    });
+    return;
+  }
+  if (msg.type === "meeting_error") {
+    toTab(msg.tabId, { type: "meeting_note", text: "Couldn't hear this tab. Start the transcript again from the Vantage button." });
+    return;
+  }
+  if (msg.type === "meeting_assist" && sender.tab?.id) {
+    api("/api/ext/assist", { method: "POST", body: { lines: msg.lines, context: msg.context, want: msg.want } })
+      .then(reply, (e) => reply({ error: e.message }));
+    return true;
+  }
+  if (msg.type === "meeting_end" && sender.tab?.id) {
+    (async () => {
+      const tabId = sender.tab.id;
+      await endMeetingTab(tabId);
+      const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+      const entry = { id, at: Date.now(), title: String(msg.title || "Meeting").slice(0, 120), minutes: msg.minutes, lines: (msg.lines || []).slice(-1500), notes: msg.notes || null, status: "working" };
+      const { debriefs = [] } = await chrome.storage.local.get("debriefs");
+      await chrome.storage.local.set({ debriefs: [entry, ...debriefs].slice(0, 20) });
+      await chrome.tabs.create({ url: chrome.runtime.getURL(`debrief.html#${id}`) });
+      await writeDebrief(id);
+    })();
+    reply({ ok: true });
+    return;
+  }
+  if (msg.type === "debrief_retry") {
+    writeDebrief(msg.id).then(() => reply({ ok: true }));
+    return true;
+  }
+  if (msg.type === "meeting_active") {
+    reply({ active: meetings.has(msg.tabId) });
+    return;
+  }
+});
+chrome.tabs.onRemoved.addListener((tabId) => { if (meetings.has(tabId)) { meetings.delete(tabId); if (!meetings.size) stopOffscreen(); } });

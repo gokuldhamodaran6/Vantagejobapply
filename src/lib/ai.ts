@@ -258,6 +258,46 @@ export async function claude(system: string, messages: Msg[], maxTokens = 1500, 
 
 export const ask = claude;
 
+/**
+ * Speech to text for a short audio clip (meeting transcript in the extension). Gemini only, since it accepts audio.
+ * Returns the words spoken, "" for silence, or null when transcription isn't available.
+ */
+export async function transcribeAudio(b64: string, mime: string, opts: Opts = {}): Promise<string | null> {
+  if (!geminiKey()) return null;
+  const first = modelFor("fast", "gemini");
+  const models = [first, ...GEMINI_FALLBACKS.filter((m) => m !== first)].slice(0, 2);
+  for (const model of models) {
+    const started = Date.now();
+    try {
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+        method: "POST",
+        headers: { "x-goog-api-key": geminiKey(), "content-type": "application/json" },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: "You are a transcriber. Write down exactly the English words spoken in the audio, with normal punctuation. Return only those words. If nobody speaks, return nothing. Never answer, summarise, translate or add anything." }] },
+          contents: [{ role: "user", parts: [{ inlineData: { mimeType: mime, data: b64 } }, { text: "Transcribe this audio." }] }],
+          generationConfig: { temperature: 0, maxOutputTokens: 2048, thinkingConfig: { thinkingBudget: 0 } },
+        }),
+        signal: AbortSignal.timeout(20_000),
+      });
+      if (!res.ok) {
+        const body = (await res.text()).slice(0, 400);
+        meter("gemini", model, started, opts, { ok: false, status: res.status, error: body });
+        noteOutage(res.status, body);
+        if (res.status === 400 && /thinking/i.test(body)) continue;
+        if (res.status === 404 || res.status === 400 || res.status >= 500 || res.status === 429) continue;
+        return null;
+      }
+      const data = (await res.json()) as { candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[]; usageMetadata?: Parameters<typeof geminiUsage>[0]; modelVersion?: string };
+      const text = (data.candidates?.[0]?.content?.parts || []).filter((p) => !p.thought).map((p) => p.text || "").join("").trim();
+      meter("gemini", data.modelVersion || model, started, opts, { ok: true, status: res.status, usage: geminiUsage(data.usageMetadata) });
+      return text;
+    } catch (e) {
+      meter("gemini", model, started, opts, { ok: false, status: 0, error: (e as Error).message });
+    }
+  }
+  return null;
+}
+
 export function extractJson<T>(text: string | null): T | null {
   if (!text) return null;
   const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/);
