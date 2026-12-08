@@ -29,6 +29,7 @@ import { resumeIssues, tidyResume } from "../src/lib/resume/health";
 import { lintLetter } from "../src/lib/tailor";
 import { familyOf, tidyCompany, writeLetter } from "../src/lib/resume/letter";
 import { looksLikeInterview } from "../src/lib/meeting";
+import { quickCheck } from "../src/lib/resume/practice";
 import { repairResume, splitItems } from "../src/lib/resume/repair";
 import { cleanSkills, deCliche, honestHeadline, orderExperience, projectBudget, tightenSummary } from "../src/lib/resume/polish";
 import { guard, unprovenTerms, norm, grounded } from "../src/lib/resume/rules";
@@ -280,6 +281,11 @@ ok(isPrivateIp("10.1.2.3") && isPrivateIp("169.254.169.254") && isPrivateIp("::1
 // Cover letter quality checks.
 ok(lintLetter("I am writing to express my interest. I am passionate!", "Acme").length >= 3, "letter lint catches clichés and length");
 ok(looksLikeInterview("THEM: Thanks for coming in. Tell me about yourself.\nYOU: Sure.\nTHEM: And why should we hire you over other candidates?"), "meeting: drafting switches off when a call looks like a job interview");
+{
+  const good = quickCheck("At Northwind I led the account-based program for 200 target accounts. I built the audience lists and ran LinkedIn and Google campaigns for each buying role, and I reviewed results with sales every week so we could move budget to what worked. I also rebuilt the landing pages with the product team and tested three versions of the offer over two quarters. Qualified pipeline grew 40 percent in a year and cost per lead fell by a quarter.");
+  const weak = quickCheck("Um, I think basically we did some marketing and, you know, it kind of went well.");
+  ok(good.score >= 8 && good.hasNumber && good.ownsIt && good.endsOnResult && weak.score <= 4 && weak.fillers >= 3, "practice: quick checks reward ownership, numbers and a result, and catch fillers");
+}
 ok(looksLikeInterview("THEM: Tell me about yourself.") && looksLikeInterview("YOU: Hi\nTHEM: So, tell me a little about yourself?"), "meeting: tell me about yourself alone pauses live answers");
 ok(looksLikeInterview("THEM: What does success in this role mean to you?") && looksLikeInterview("THEM: Walk me through your experience with requirements gathering in your current role."), "meeting: role and experience questions count as an interview");
 ok(!looksLikeInterview("THEM: Can you give us the Q1 campaign results?\nTHEM: What budget would you need to scale LinkedIn?") && !looksLikeInterview("THEM: Our candidate list for the vendor shortlist is ready."), "meeting: everyday work meetings keep reply drafts");

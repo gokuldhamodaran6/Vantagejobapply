@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { Fragment, use, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { ArrowLeft, Loader2, Printer, RefreshCw } from "lucide-react";
+import { ArrowLeft, Loader2, Mic, Printer, RefreshCw } from "lucide-react";
 import { Toast } from "@/components/ui";
 import type { InterviewKit, Story } from "@/lib/resume/interview";
 
@@ -58,6 +58,7 @@ export default function InterviewKitPage({ params }: { params: Promise<{ id: str
           <p className="mt-1 max-w-3xl text-sm text-muted">The resume gets the call; the interview tests every line. Each strong line becomes a story you can tell in two minutes, matched to the questions you&apos;re likely to get. Fill the [bracketed] parts with what only you know.</p>
         </div>
         <div className="flex flex-wrap gap-2 print:hidden">
+          <Link href={`/app/resumes/${id}/interview/practice?${q}`} className="btn-primary min-h-10 text-[13px]"><Mic size={15} /> Practice out loud</Link>
           <button className="btn-secondary min-h-10 text-[13px]" onClick={() => window.print()} disabled={!kit}><Printer size={15} /> Print one-pager</button>
           <button className="btn-ghost min-h-10 text-[13px]" onClick={() => load(true)} disabled={!!busy}>{busy === "fresh" ? <Loader2 size={15} className="animate-spin" /> : <RefreshCw size={15} />} Rebuild questions</button>
         </div>
