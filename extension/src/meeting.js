@@ -36,6 +36,9 @@
     h4{margin:8px 0 4px;font-size:12px;color:#66708a}
     ul{margin:0;padding-left:18px}li{margin:2px 0}
     .reply{background:#f2f6ff;border-radius:12px;padding:10px 12px;font-size:14px}
+    .sug{margin:2px 0 10px 10px;padding:8px 10px;border-left:3px solid #2f5beb;background:#f2f6ff;border-radius:0 10px 10px 0;font-size:13.5px}
+    .sug .k{display:block;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#2f5beb;margin-bottom:2px}
+    .sug ul{margin:4px 0 0}
     .muted{color:#66708a;font-size:12.5px}
     textarea{width:100%;box-sizing:border-box;min-height:54px;border:1px solid #d5dae6;border-radius:10px;padding:8px;font:inherit;font-size:13px;resize:vertical}
     .act{display:flex;gap:8px;margin-top:8px}
@@ -139,10 +142,21 @@
   function draftSoon() { clearTimeout(draftTimer); draftTimer = setTimeout(draft, 700); }
   async function draft() {
     if (!state.lines.some((l) => l.who === "them")) { state.draft = { error: "Waiting for the other side to speak." }; render(); return; }
+    state.draftFor = [...state.lines].reverse().find((l) => l.who === "them") || null;
     state.draft = { working: true }; render();
     state.draft = await ask("draft");
-    state.fresh = state.tab !== "draft" && Boolean(state.draft?.reply);
+    state.fresh = state.tab === "notes" && Boolean(state.draft?.reply);
     render();
+  }
+
+  /* The live answer, shown right under the question it answers. */
+  function inline() {
+    const d = state.draft;
+    if (!d) return "";
+    if (d.working) return `<div class="sug muted">Thinking…</div>`;
+    if (d.paused) return `<div class="sug muted">${esc(d.message)}</div>`;
+    if (!d.reply) return "";
+    return `<div class="sug"><span class="k">${d.kind === "knowledge" ? "Know this" : "You could say"}</span>${esc(d.reply)}${d.points?.length ? `<ul>${d.points.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : ""}</div>`;
   }
 
   /* ---------- render ---------- */
@@ -154,7 +168,8 @@
     const body = $("body");
     const atBottom = body.scrollTop + body.clientHeight >= body.scrollHeight - 30;
     if (state.tab === "transcript") {
-      body.innerHTML = (state.lines.slice(-60).map((l) => `<p class="ln ${l.who}"><b>${l.who === "you" ? "You" : "Them"}</b>${esc(l.text)}</p>`).join("") || `<p class="muted">Listening. Their words come from the tab's audio, yours from your microphone.</p>`) + (state.interim ? `<p class="ln you int"><b>You</b>${esc(state.interim)}</p>` : "");
+      const shown = state.lines.slice(-60);
+      body.innerHTML = (shown.map((l) => `<p class="ln ${l.who}"><b>${l.who === "you" ? "You" : "Them"}</b>${esc(l.text)}</p>${l === state.draftFor ? inline() : ""}`).join("") || `<p class="muted">Listening. Their words come from the tab's audio, yours from your microphone.</p>`) + (state.interim ? `<p class="ln you int"><b>You</b>${esc(state.interim)}</p>` : "");
       if (atBottom) body.scrollTop = body.scrollHeight;
     } else if (state.tab === "notes") {
       const n = state.notes;
@@ -168,7 +183,7 @@
       if (d?.working) out = `<p class="muted">Drafting…</p>`;
       else if (d?.paused) out = `<p class="reply">${esc(d.message)}</p>`;
       else if (d?.error) out = `<p class="muted">${esc(d.error)}</p>`;
-      else if (d?.reply) out = `<div class="reply">${esc(d.reply)}</div>${d.points?.length ? `<h4>You could also mention</h4><ul>${d.points.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : ""}${d.ask ? `<h4>A question to ask</h4><p>${esc(d.ask)}</p>` : ""}`;
+      else if (d?.reply) out = `<div class="reply">${esc(d.reply)}</div>${d.points?.length ? `<h4>${d.kind === "knowledge" ? "Key facts" : "You could also mention"}</h4><ul>${d.points.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : ""}${d.ask ? `<h4>A question to ask</h4><p>${esc(d.ask)}</p>` : ""}`;
       body.innerHTML = `${out}<div class="act"><button class="pri" id="dr">Draft reply</button></div>${ctx}`;
       $("dr").addEventListener("click", draft);
       $("ctx").addEventListener("input", (e) => { state.context = e.target.value; });
