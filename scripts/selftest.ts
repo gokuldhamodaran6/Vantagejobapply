@@ -280,6 +280,7 @@ ok(isPrivateIp("10.1.2.3") && isPrivateIp("169.254.169.254") && isPrivateIp("::1
 // Cover letter quality checks.
 ok(lintLetter("I am writing to express my interest. I am passionate!", "Acme").length >= 3, "letter lint catches clichés and length");
 ok(looksLikeInterview("THEM: Thanks for coming in. Tell me about yourself.\nYOU: Sure.\nTHEM: And why should we hire you over other candidates?"), "meeting: drafting switches off when a call looks like a job interview");
+ok(looksLikeInterview("THEM: What does success in this role mean to you?") && looksLikeInterview("THEM: Walk me through your experience with requirements gathering in your current role."), "meeting: role and experience questions count as an interview");
 ok(!looksLikeInterview("THEM: Can you give us the Q1 campaign results?\nTHEM: What budget would you need to scale LinkedIn?") && !looksLikeInterview("THEM: Our candidate list for the vendor shortlist is ready."), "meeting: everyday work meetings keep reply drafts");
 {
   // The no-AI letter: specific to the posting, built only from the person's own results.

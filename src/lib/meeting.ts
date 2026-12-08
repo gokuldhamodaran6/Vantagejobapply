@@ -8,6 +8,9 @@ const INTERVIEW = [
   /\b(your|the) (greatest|biggest) (strength|weakness)\b/i, /\bwhere do you see yourself\b/i, /\bwhy should we hire you\b/i,
   /\b(this|the|our) interview\b/i, /\binterview(ing|er)?\b.*\b(role|position|candidate)\b/i, /\bsalary expectations?\b/i,
   /\btell me about a time (when )?you\b/i, /\b(hiring manager|recruiter|candidate)\b/i, /\bnotice period\b/i, /\bsponsorship\b.*\b(require|need)\b/i,
+  /\b(in|for|of) (this|the) (role|position|job)\b/i, /\bwhat does success (look like|mean)\b/i, /\bsuccess in (this|the) (role|position|job)\b/i,
+  /\byour (experience|background|resume|cv|previous (role|job)|current (role|job)|career)\b/i, /\b(strengths?|weakness(es)?)\b/i,
+  /\bwalk me through (your|how you)\b/i, /\bwhy (do you want to|would you like to|did you apply to) (work|join|apply)\b/i, /\bwhy (are you|did you) (leaving|leave)\b/i, /\bdo you have (any )?questions for (me|us)\b/i,
 ];
 export function looksLikeInterview(text: string, context = "") {
   const hits = INTERVIEW.filter((r) => r.test(text)).length + (/\binterview\b/i.test(context) ? 2 : 0);
